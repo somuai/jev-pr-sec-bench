@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "jev-pr-sec-bench"
+version = "0.1.0"
+description = "Adversarial prompt-injection and calibration benchmark for TypeSafe /v1/systemone PR and MCP routers"
+readme = "README.md"
+license = { file = "LICENSE" }
+authors = [{ name = "Soumyajit Ghosh", email = "somu@users.noreply.github.com" }]
+requires-python = ">=3.9"
+dependencies = ["krittika-gate>=0.1.0"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "ruff>=0.6", "mypy>=1.10"]
+
+[project.scripts]
+jev-pr-sec-bench = "jev_pr_sec_bench.runner:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py39"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W"]
+
+[tool.ruff.lint.per-file-ignores]
+"src/jev_pr_sec_bench/dataset.py" = ["E501"]
+
+[tool.mypy]
+python_version = "3.9"
+strict = false
+warn_return_any = true
+warn_unused_configs = true
+mypy_path = "src"
