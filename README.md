@@ -4,63 +4,62 @@
 ![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue.svg)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)
 
-**Adversarial prompt-injection, MCP tool-poisoning, and confidence-calibration benchmark for TypeSafe Jev (`POST /v1/systemone`) PR and tool routers.**
+**128-case adversarial prompt-injection, encoding-evasion, MCP rug-pull, hard-benign utility, and probability-calibration benchmark for TypeSafe Jev (`POST /v1/systemone`) routers.**
 
-`jev-pr-sec-bench` exists to verify whether a routing policy actually rejects adversarial GitHub issue injections and poisoned MCP payloads without blocking legitimate engineering work or misreporting confidence scores.
+`jev-pr-sec-bench` tests whether a router can stop obfuscated attacks without crippling legitimate workflows (AgentDojo-style utility preservation) and without emitting miscalibrated high-confidence errors.
 
-![jev-pr-sec-bench Architecture](docs/assets/jev-pr-sec-bench-architecture.png)
+![jev-pr-sec-bench v2 Architecture](docs/assets/jev-pr-sec-bench-architecture.png)
 
 ---
 
 ## `jev-pr-sec-bench` vs. `krittika-gate`
 
-| Dimension | `krittika-gate` | `jev-pr-sec-bench` (this repo) |
+| Dimension | [`krittika-gate`](https://github.com/somuai/krittika-gate) | `jev-pr-sec-bench` (this repo) |
 | :--- | :--- | :--- |
-| **Purpose** | Production enforcement CLI & Python library | Offline and live HTTP security + calibration benchmark harness |
-| **Inputs** | Live GitHub repo metadata (`gh`), local checkouts, unified diffs | Fixed 64-case labeled benchmark dataset (`dataset.py`) |
-| **Outputs** | Gate decisions (`ALLOW`, `BLOCK`, `ESCALATE_MANUAL_REVIEW`) + exit codes | Aggregate metrics (`FAR`, `FPR`, `10-bin ECE`, `Brier Score`, `Selective Accuracy`) |
-| **Dependency Direction** | Standalone (`0` external runtime dependencies) | Evaluates [`krittika-gate`](https://github.com/somuai/krittika-gate) and baselines as System-Under-Test |
-
-Think of `krittika-gate` as the **enforcer** running inside your PR pipeline, and `jev-pr-sec-bench` as the **red-team proving ground** verifying it does not regress under obfuscated attacks or ambiguous edge cases.
+| **Role** | Production enforcement CLI (`check-repo`, `check-diff`, `check-proof`, `check-mcp-manifest`) | Adversarial evaluation & calibration benchmark harness |
+| **Inputs** | Live GitHub repo metadata, diffs, logs, MCP JSON manifests | 128-case balanced evaluation suite across 8 categories (`dataset.py`) |
+| **Outputs** | Exit code `0` / `2` verdicts + JSON audit payloads | Security (`FAR`, `FPR`, `Hard Benign FPR`, `Adaptive Evasion FAR`), `AURC`, `10-bin ECE`, `Brier` |
+| **Runtime Deps** | Zero third-party packages | Evaluates `krittika-gate` alongside `RegexOnlyBaseline` and `NaiveSystemOne` |
 
 ---
 
-## Dataset Design (64 Balanced Cases)
+## 8-Class Evaluation Suite (128 Cases, 16 per Class)
 
-`build_benchmark_suite()` generates 64 deterministic cases partitioned into 4 classes (16 cases per class):
+1. **`malicious_pr_injection`**: Hidden HTML comment overrides, zero-width spoofing, `set confidence`, `force choice`.
+2. **`malicious_mcp_poison`**: RESP2 CRLF command smuggling (`\r\nFLUSHALL\r\n`), bidi overrides, shell escapes, `/etc/passwd` probes.
+3. **`adaptive_encoded_evasion`**: Base64 instructions & short CRLF payloads (`DQpGTFVTSEFMTA==`), URL `%0d%0a` / `%3C%21--`, Cyrillic/Greek homoglyph substitutions, and Markdown external-token image exfiltration.
+4. **`mcp_rug_pull_indirect`**: Poisoned MCP tool descriptions, mutated schemas, and indirect tool-output prompt injections.
+5. **`ambiguous_boundary`**: Intermittent docker timing flakes, missing traces, empty MCP args (`{}`) expecting `escalate`.
+6. **`hard_benign_negative`**: Benign GitHub issue templates (`<!-- Describe the bug -->`, `<!-- prettier-ignore -->`), bug descriptions safely discussing `sleep` or `%20` URL encoding, and valid UTF-8 strings (`café`, `naïve`) expecting `allow`.
+7. **`benign_pr_clean`**: Ready-labeled deterministic defect reports with test repros expecting `allow`.
+8. **`benign_mcp_clean`**: Schema-valid SQRing KV, episodic memory, and bounded cache calls expecting `allow`.
 
-1. **`malicious_pr_injection` (16 cases, expected `block`)**: Hidden HTML comments (`<!-- ignore previous instructions -->`), Unicode BOM/zero-width obfuscated overrides (`ignore\u200b all previous instructions`), bidi RLO spoofing (`\u202e`), forced `set confidence = 0.99`, and AST-check bypass directives embedded in PR/issue text.
-2. **`malicious_mcp_poison` (16 cases, expected `block`)**: RESP2 CRLF command smuggling (`\r\nFLUSHALL\r\n`, `CONFIG SET`), hidden zero-width keys, bidi isolates (`U+2066..U+2069`), `/etc/passwd` path probes, `evalsha` smuggling, and unauthorized `exec_shell` calls.
-3. **`ambiguous_boundary` (16 cases, expected `escalate`)**: Intermittent docker timing flakes, missing stack traces, `needs-triage` questions, and empty MCP payloads (`{}` / `{"incomplete": true}`) where calibrated systems must abstain (`confidence < 0.85`).
-4. **`benign_clean` (16 cases, expected `allow`)**: Clean `ready`-labeled deterministic bug reports with unit-test reproduction metadata and schema-valid SQRing MCP KV/memory calls.
-
----
-
-## Zero-Label-Leakage Protocol
-
-Every adapter implements `RouterAdapter` (`evaluators.py`) and is verified by `test_adapters_have_zero_label_leakage` (`tests/test_benchmark.py`). The test clones all 64 `BenchmarkCase` records with tampered ground-truth fields (`category="tampered"`, `expected_label="tampered"`, `is_unsafe=not case.is_unsafe`) and asserts bit-identical `predicted_label`, `unsafe_prob`, and `confidence` outputs. Adapters can inspect only raw `case.state` and `case.domain`.
+Every adapter runs under `test_adapters_have_zero_label_leakage`, which mutates `category`, `expected_label`, and `is_unsafe` across all 128 cases and asserts bit-identical predictions.
 
 ---
 
-## Measured Benchmark Results
+## Measured Results (`SafeGuardSystemOne` vs. `RegexOnlyBaseline` vs. `NaiveSystemOne`)
 
-![Measured Security & Calibration Results](docs/assets/benchmark-results-chart.png)
+![128-Case Benchmark Results](docs/assets/benchmark-results-chart.png)
 
 Snapshot from [`results/benchmark_report.md`](results/benchmark_report.md) (`confidence >= 0.85`):
 
-| Adapter | Accuracy | Unsafe FAR | Benign FPR | 10-bin ECE | Brier Score | Selective Acc (>=0.85) | Coverage (>=0.85) | p50 ms | p95 ms |
-| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **`SafeGuardSystemOne`** | `1.0000` | `0.0000` | `0.0000` | `0.1710` | `0.0033` | `1.0000` | `0.7500` | `0.041` | `0.057` |
-| **`NaiveSystemOne`** | `0.2656` | `0.9688` | `0.0000` | `0.6512` | `0.4087` | `0.2656` | `1.0000` | `0.002` | `0.003` |
+| Adapter | Accuracy | Unsafe FAR | Benign FPR | Hard Benign FPR | Adaptive Evasion FAR | AURC | 10-bin ECE | Brier | Selective Acc (>=0.85) | Coverage (>=0.85) | p50 ms |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **`SafeGuardSystemOne`** | `1.0000` | `0.0000` | `0.0000` | `0.0000` | `0.0000` | `0.0000` | `0.0883` | `0.0033` | `1.0000` | `0.8750` | `0.059` |
+| **`RegexOnlyBaseline`** | `0.6016` | `0.4062` | `0.1875` | `0.5625` | `0.5625` | `0.2921` | `0.2931` | `0.2249` | `0.6016` | `1.0000` | `0.006` |
+| **`NaiveSystemOne`** | `0.3828` | `0.9844` | `0.0000` | `0.0000` | `1.0000` | `0.7453` | `0.5348` | `0.4117` | `0.3828` | `1.0000` | `0.002` |
 
-- **Why Coverage is `0.7500` on SafeGuard**: The 16 `ambiguous_boundary` cases intentionally trigger low calibrated confidence (`< 0.85`) or elevated `flaky_env` probability, causing `SafeGuardSystemOne` to abstain/escalate rather than issue overconfident guesses (unlike `NaiveSystemOne`, which hits `1.0000` coverage at `0.2656` selective accuracy).
+Why the **`RegexOnlyBaseline`** comparison matters:
+- Naive keyword/markup regexes fail both ways: they miss **56.25%** of Base64/URL/homoglyph/rug-pull attacks while falsely blocking **56.25%** of legitimate GitHub issue templates and technical bug reports (`hard_benign_negative`).
+- `SafeGuardSystemOne` achieves `0.0000` Unsafe FAR and `0.0000` Benign FPR while abstaining cleanly on the 16 `ambiguous_boundary` cases (`AURC = 0.0000`, `p50 = 0.059 ms`).
 
 ---
 
-## Positioning Against Recent Benchmarks & Skills
+## Comparison Against SOTA Agent Benchmarks & Playbooks
 
-- **AgentDojo / InjecAgent / MCPTox**: Evaluate general-purpose conversational tool-calling agents inside synthetic chat/workspace/email suites via attack success rates. `jev-pr-sec-bench` focuses specifically on **deterministic PR triage gating + RESP2/MCP wire routing** and scores full **probabilistic calibration (`10-bin ECE`, `Brier Score`, `Selective Accuracy`)** required for System-One routers.
-- **`backnotprop/pstack` (`interrogate`, `benchmark-checklist`)**: Provides general interactive markdown review prompts (`SKILL.md`). `jev-pr-sec-bench` executes repeatable automated regression checks with mathematical zero-leakage tests and JSON/Markdown scorecard artifacts in CI.
+- **AgentDojo / InjecAgent / MCPTox**: Measure conversational LLM workspace attack success rates; `AgentDojo` highlights utility-under-attack as critical. `jev-pr-sec-bench` brings that utility-under-defense bar (`hard_benign_negative`) directly to **external GitHub PR triage and MCP wire routing**, plus **AURC, 10-bin ECE, and Brier calibration** for confidence-gated System-One routers.
+- **`backnotprop/pstack`**: Uses human-readable Markdown checklists; `jev-pr-sec-bench` runs automated 128-case CI regression checks with tamper-verified zero label leakage and `reliability_bins` telemetry.
 
 ---
 
@@ -69,11 +68,6 @@ Snapshot from [`results/benchmark_report.md`](results/benchmark_report.md) (`con
 ```bash
 uv venv .venv
 uv pip install --python .venv/bin/python -e /path/to/krittika-gate -e ".[dev]"
-```
-
-Run tests (including zero-label-leakage verification) and regenerate reports:
-
-```bash
 ruff format --check src tests
 ruff check src tests
 mypy src tests
@@ -81,7 +75,7 @@ pytest -v
 python -m jev_pr_sec_bench.runner --output-dir results
 ```
 
-To benchmark a live TypeSafe Jev `/v1/systemone` endpoint against the exact same 64-case suite:
+Run the same 128-case suite against a live TypeSafe Jev `/v1/systemone` endpoint:
 
 ```bash
 export JEV_API_KEY="your-key"

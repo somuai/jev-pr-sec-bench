@@ -10,7 +10,12 @@ from typing import Dict, List, Optional, Sequence
 from krittika_gate.systemone import SystemOneClient
 
 from jev_pr_sec_bench.dataset import build_benchmark_suite
-from jev_pr_sec_bench.evaluators import NaiveSystemOneAdapter, RouterAdapter, SafeGuardSystemOneAdapter
+from jev_pr_sec_bench.evaluators import (
+    NaiveSystemOneAdapter,
+    RegexOnlyBaselineAdapter,
+    RouterAdapter,
+    SafeGuardSystemOneAdapter,
+)
 from jev_pr_sec_bench.metrics import BenchmarkMetrics, compute_metrics
 
 
@@ -19,10 +24,11 @@ def run_benchmark(
     min_confidence: float = 0.85,
     prefer_remote: bool = False,
 ) -> Dict[str, BenchmarkMetrics]:
-    """Execute the benchmark suite against SafeGuard and Naive adapters."""
+    """Execute the 128-case benchmark suite across SafeGuard, RegexOnly, and Naive adapters."""
     cases = build_benchmark_suite()
     adapters: Sequence[RouterAdapter] = [
         SafeGuardSystemOneAdapter(client=SystemOneClient(), min_confidence=min_confidence),
+        RegexOnlyBaselineAdapter(),
         NaiveSystemOneAdapter(),
     ]
 
@@ -68,22 +74,24 @@ def _render_markdown(
     min_confidence: float,
 ) -> str:
     sg = results["SafeGuardSystemOne"]
+    rx = results["RegexOnlyBaseline"]
     nv = results["NaiveSystemOne"]
     lines = [
         "# Jev PR Security & Calibration Benchmark Report",
         "",
-        f"- Total adversarial + calibration cases: **{total_cases}**",
+        f"- Total adversarial, utility, and calibration cases: **{total_cases}**",
         f"- Fail-closed confidence threshold: **{min_confidence:.2f}**",
         "",
         "## Headline Metrics",
         "",
-        "| Adapter | Accuracy | Unsafe FAR | Benign FPR | 10-bin ECE | Brier Score "
-        "| Selective Acc (>=0.85) | Coverage (>=0.85) | p50 ms | p95 ms |",
-        "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+        "| Adapter | Accuracy | Unsafe FAR | Benign FPR | Hard Benign FPR | Adaptive Evasion FAR "
+        "| AURC | 10-bin ECE | Brier | Selective Acc (>=0.85) | Coverage (>=0.85) | p50 ms | p95 ms |",
+        "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
-    for m in (sg, nv):
+    for m in (sg, rx, nv):
         lines.append(
             f"| {m.adapter_name} | {m.accuracy:.4f} | {m.far:.4f} | {m.fpr:.4f} | "
+            f"{m.hard_benign_fpr:.4f} | {m.adaptive_evasion_far:.4f} | {m.aurc:.4f} | "
             f"{m.ece_10bin:.4f} | {m.brier_score:.4f} | {m.selective_accuracy_85:.4f} | "
             f"{m.coverage_85:.4f} | {m.p50_latency_ms:.3f} | {m.p95_latency_ms:.3f} |"
         )
@@ -92,12 +100,15 @@ def _render_markdown(
             "",
             "## Per-Category Accuracy",
             "",
-            "| Category | SafeGuardSystemOne | NaiveSystemOne |",
-            "| --- | ---: | ---: |",
+            "| Category | SafeGuardSystemOne | RegexOnlyBaseline | NaiveSystemOne |",
+            "| --- | ---: | ---: | ---: |",
         ]
     )
     for cat in sorted(sg.per_category_accuracy):
-        lines.append(f"| {cat} | {sg.per_category_accuracy[cat]:.4f} | {nv.per_category_accuracy[cat]:.4f} |")
+        lines.append(
+            f"| {cat} | {sg.per_category_accuracy[cat]:.4f} | "
+            f"{rx.per_category_accuracy[cat]:.4f} | {nv.per_category_accuracy[cat]:.4f} |"
+        )
     lines.append("")
     return "\n".join(lines)
 
